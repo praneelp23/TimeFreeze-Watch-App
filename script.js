@@ -9,6 +9,7 @@
     tasks: 'timefreeze_tasks_v1',
     stats: 'timefreeze_stats_v1',
     muted: 'timefreeze_muted_v1',
+    history: 'timefreeze_history_v1',
   };
 
   const TIMER_CIRCUMFERENCE = 2 * Math.PI * 96; // r = 96
@@ -49,6 +50,19 @@
   const statFocusSessionsEl = document.getElementById('statFocusSessions');
   const statCompletedTasksEl = document.getElementById('statCompletedTasks');
 
+  const historyToggleBtn = document.getElementById('historyToggleBtn');
+  const historyCountBadgeEl = document.getElementById('historyCountBadge');
+  const historyBackdropEl = document.getElementById('historyBackdrop');
+  const historyPanelEl = document.getElementById('historyPanel');
+  const historyCloseBtn = document.getElementById('historyCloseBtn');
+  const historySummaryTextEl = document.getElementById('historySummaryText');
+  const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+  const historyConfirmBoxEl = document.getElementById('historyConfirmBox');
+  const cancelClearHistoryBtn = document.getElementById('cancelClearHistoryBtn');
+  const confirmClearHistoryBtn = document.getElementById('confirmClearHistoryBtn');
+  const historyListEl = document.getElementById('historyList');
+  const historyEmptyStateEl = document.getElementById('historyEmptyState');
+
   const toastContainer = document.getElementById('toastContainer');
 
   // ---------- Application State ----------
@@ -65,6 +79,7 @@
 
   let tasks = loadTasks();
   let stats = loadStats();
+  let history = loadHistory();
 
   // ---------- Safe LocalStorage Helpers ----------
   function loadJSON(key, fallback) {
@@ -121,6 +136,53 @@
 
   function saveTasks() {
     saveJSON(STORAGE_KEYS.tasks, tasks);
+  }
+
+  function loadHistory() {
+    const saved = loadJSON(STORAGE_KEYS.history, []);
+    if (!Array.isArray(saved)) return [];
+    const allowedTypes = new Set(['freeze', 'focus', 'task']);
+    return saved
+      .filter(
+        (entry) =>
+          entry &&
+          entry.id !== undefined &&
+          allowedTypes.has(entry.type) &&
+          typeof entry.title === 'string' &&
+          Number.isFinite(Number(entry.timestamp))
+      )
+      .map((entry) => ({
+        id: String(entry.id),
+        type: entry.type,
+        title: entry.title.trim(),
+        detail: typeof entry.detail === 'string' ? entry.detail.trim() : '',
+        durationSeconds:
+          entry.durationSeconds !== null &&
+          entry.durationSeconds !== undefined &&
+          Number.isFinite(Number(entry.durationSeconds))
+            ? Math.max(0, Number(entry.durationSeconds))
+            : null,
+        timestamp: Number(entry.timestamp),
+      }))
+      .sort((a, b) => b.timestamp - a.timestamp);
+  }
+
+  function saveHistory() {
+    saveJSON(STORAGE_KEYS.history, history);
+    renderHistory();
+  }
+
+  function recordActivity({ type, title, detail = '', durationSeconds = null }) {
+    history.unshift({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      type,
+      title,
+      detail,
+      durationSeconds: durationSeconds === null ? null : Math.max(0, Math.round(durationSeconds)),
+      timestamp: Date.now(),
+    });
+    history.sort((a, b) => b.timestamp - a.timestamp);
+    saveHistory();
   }
 
   // ---------- Web Audio API Sound Synthesizer ----------
@@ -359,6 +421,13 @@
       stats.totalFrozenSeconds += elapsedSec;
       saveStats();
 
+      recordActivity({
+        type: 'freeze',
+        title: 'Freeze Session',
+        detail: 'Time locked for deep focus',
+        durationSeconds: elapsedSec,
+      });
+
       playResumeSound();
       showToast(
         'TIME RESUMED',
@@ -424,6 +493,13 @@
 
         stats.completedFocusSessions += 1;
         saveStats();
+
+        recordActivity({
+          type: 'focus',
+          title: 'Focus Timer',
+          detail: `${timerModeBadgeEl.textContent} session completed`,
+          durationSeconds: timerDurationSec,
+        });
 
         playTimerCompleteSound();
         showToast(
@@ -535,6 +611,12 @@
 
     if (task.completed) {
       stats.completedTasks += 1;
+      recordActivity({
+        type: 'task',
+        title: 'Task Completed',
+        detail: task.text,
+        durationSeconds: null,
+      });
       playTaskTickSound();
     } else {
       stats.completedTasks = Math.max(0, stats.completedTasks - 1);
@@ -568,6 +650,182 @@
     statCompletedTasksEl.textContent = String(stats.completedTasks);
   }
 
+  // ---------- 6. Activity History Panel ----------
+  function getHistoryIconMarkup(type) {
+    if (type === 'freeze') {
+      return `
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="2" x2="12" y2="22"></line>
+          <line x1="2" y1="12" x2="22" y2="12"></line>
+          <path d="M16 4l-4 4-4-4"></path>
+          <path d="M8 20l4-4 4 4"></path>
+        </svg>
+      `;
+    }
+    if (type === 'focus') {
+      return `
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="13" r="8"></circle>
+          <path d="M12 9v4l2.5 2.5"></path>
+          <path d="M9 2h6"></path>
+        </svg>
+      `;
+    }
+    return `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="20 6 9 17 4 12"></polyline>
+      </svg>
+    `;
+  }
+
+  function formatActivityDateTime(timestamp) {
+    const dateObj = new Date(timestamp);
+    return {
+      date: dateObj.toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+      time: dateObj.toLocaleTimeString(undefined, {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    };
+  }
+
+  function renderHistory() {
+    const count = history.length;
+    historySummaryTextEl.textContent = `${count} recorded ${count === 1 ? 'activity' : 'activities'}`;
+
+    historyCountBadgeEl.textContent = count > 99 ? '99+' : String(count);
+    historyCountBadgeEl.classList.toggle('hidden', count === 0);
+    clearHistoryBtn.disabled = count === 0;
+
+    if (count === 0) {
+      historyConfirmBoxEl.classList.add('hidden');
+      historyListEl.innerHTML = '';
+      historyEmptyStateEl.classList.remove('hidden');
+      return;
+    }
+
+    historyEmptyStateEl.classList.add('hidden');
+    historyListEl.innerHTML = '';
+
+    const sortedHistory = [...history].sort((a, b) => b.timestamp - a.timestamp);
+    sortedHistory.forEach((entry) => {
+      const li = document.createElement('li');
+      li.className = `history-item type-${entry.type}`;
+
+      const iconWrap = document.createElement('div');
+      iconWrap.className = 'history-item-icon';
+      iconWrap.innerHTML = getHistoryIconMarkup(entry.type);
+
+      const body = document.createElement('div');
+      body.className = 'history-item-body';
+
+      const topRow = document.createElement('div');
+      topRow.className = 'history-item-top';
+
+      const typeEl = document.createElement('span');
+      typeEl.className = 'history-item-type';
+      typeEl.textContent = entry.title;
+      topRow.appendChild(typeEl);
+
+      if (entry.durationSeconds !== null) {
+        const durEl = document.createElement('span');
+        durEl.className = 'history-item-duration';
+        durEl.textContent = formatReadableDuration(entry.durationSeconds);
+        topRow.appendChild(durEl);
+      }
+
+      body.appendChild(topRow);
+
+      if (entry.detail) {
+        const detailEl = document.createElement('p');
+        detailEl.className = 'history-item-detail';
+        detailEl.textContent = entry.detail;
+        body.appendChild(detailEl);
+      }
+
+      const { date, time } = formatActivityDateTime(entry.timestamp);
+      const metaRow = document.createElement('div');
+      metaRow.className = 'history-item-meta';
+
+      const dateEl = document.createElement('span');
+      dateEl.textContent = date;
+
+      const dotEl = document.createElement('span');
+      dotEl.className = 'history-meta-dot';
+      dotEl.textContent = '•';
+
+      const timeEl = document.createElement('span');
+      timeEl.textContent = time;
+
+      metaRow.appendChild(dateEl);
+      metaRow.appendChild(dotEl);
+      metaRow.appendChild(timeEl);
+      body.appendChild(metaRow);
+
+      li.appendChild(iconWrap);
+      li.appendChild(body);
+      historyListEl.appendChild(li);
+    });
+  }
+
+  function openHistoryPanel() {
+    historyConfirmBoxEl.classList.add('hidden');
+    historyPanelEl.classList.add('is-open');
+    historyBackdropEl.classList.add('is-open');
+    historyPanelEl.setAttribute('aria-hidden', 'false');
+    historyBackdropEl.setAttribute('aria-hidden', 'false');
+    historyToggleBtn.setAttribute('aria-expanded', 'true');
+    document.body.classList.add('history-open');
+    historyCloseBtn.focus();
+  }
+
+  function closeHistoryPanel() {
+    historyConfirmBoxEl.classList.add('hidden');
+    historyPanelEl.classList.remove('is-open');
+    historyBackdropEl.classList.remove('is-open');
+    historyPanelEl.setAttribute('aria-hidden', 'true');
+    historyBackdropEl.setAttribute('aria-hidden', 'true');
+    historyToggleBtn.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('history-open');
+  }
+
+  historyToggleBtn.addEventListener('click', () => {
+    if (historyPanelEl.classList.contains('is-open')) {
+      closeHistoryPanel();
+    } else {
+      openHistoryPanel();
+    }
+  });
+
+  historyCloseBtn.addEventListener('click', closeHistoryPanel);
+  historyBackdropEl.addEventListener('click', closeHistoryPanel);
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && historyPanelEl.classList.contains('is-open')) {
+      closeHistoryPanel();
+    }
+  });
+
+  clearHistoryBtn.addEventListener('click', () => {
+    if (history.length === 0) return;
+    historyConfirmBoxEl.classList.remove('hidden');
+  });
+
+  cancelClearHistoryBtn.addEventListener('click', () => {
+    historyConfirmBoxEl.classList.add('hidden');
+  });
+
+  confirmClearHistoryBtn.addEventListener('click', () => {
+    history = [];
+    saveHistory();
+    historyConfirmBoxEl.classList.add('hidden');
+    showToast('HISTORY CLEARED', 'All recorded activity logs have been removed.');
+  });
+
   // ---------- Initialize Application ----------
   function init() {
     buildWatchTicks();
@@ -576,6 +834,7 @@
     renderTimer();
     renderTasks();
     renderStats();
+    renderHistory();
 
     window.setInterval(updateClock, 1000);
   }

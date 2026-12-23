@@ -54,6 +54,24 @@
 
         <button
           type="button"
+          class="icon-btn history-toggle"
+          id="historyToggleBtn"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="historyPanel"
+          aria-label="Open activity history"
+          title="Activity History"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <polyline points="12 7 12 12 15.5 14"></polyline>
+          </svg>
+          <span class="history-label">History</span>
+          <span class="history-count-badge hidden" id="historyCountBadge">0</span>
+        </button>
+
+        <button
+          type="button"
           class="icon-btn sound-toggle"
           id="soundToggleBtn"
           aria-pressed="false"
@@ -284,6 +302,84 @@
       <p>Invented by <span>Praneel</span></p>
     </footer>
   </div>
+
+  <!-- Activity History Slide-Over Panel -->
+  <div class="history-backdrop" id="historyBackdrop" aria-hidden="true"></div>
+  <aside
+    class="history-panel"
+    id="historyPanel"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="historyHeading"
+    aria-hidden="true"
+  >
+    <div class="history-panel-header">
+      <div class="history-title-group">
+        <div class="history-header-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <polyline points="12 7 12 12 15.5 14"></polyline>
+          </svg>
+        </div>
+        <div>
+          <h2 id="historyHeading">Activity History</h2>
+          <p class="history-subtitle" id="historySummaryText">0 recorded activities</p>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        class="history-close-btn"
+        id="historyCloseBtn"
+        aria-label="Close activity history"
+        title="Close"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+
+    <div class="history-actions-bar">
+      <span class="history-order-pill">Newest First</span>
+      <button type="button" class="btn history-clear-btn" id="clearHistoryBtn" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="3 6 5 6 21 6"></polyline>
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+          <path d="M10 11v6"></path>
+          <path d="M14 11v6"></path>
+        </svg>
+        <span>Clear History</span>
+      </button>
+    </div>
+
+    <!-- Confirmation Banner for Clear History -->
+    <div class="history-confirm hidden" id="historyConfirmBox" role="alertdialog" aria-labelledby="historyConfirmTitle">
+      <p class="history-confirm-text" id="historyConfirmTitle">Clear all recorded activity history? This cannot be undone.</p>
+      <div class="history-confirm-actions">
+        <button type="button" class="btn btn-ghost history-confirm-cancel" id="cancelClearHistoryBtn">Cancel</button>
+        <button type="button" class="btn history-confirm-danger" id="confirmClearHistoryBtn">Yes, Clear All</button>
+      </div>
+    </div>
+
+    <div class="history-content">
+      <ul class="history-list" id="historyList" aria-label="Completed activities timeline">
+        <!-- History entries rendered by JS -->
+      </ul>
+
+      <div class="history-empty" id="historyEmptyState">
+        <div class="history-empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <polyline points="12 7 12 12 15.5 14"></polyline>
+          </svg>
+        </div>
+        <h3>No Activity Yet</h3>
+        <p>Complete a freeze session, finish a focus timer, or check off a study task to build your timeline.</p>
+      </div>
+    </div>
+  </aside>
 
   <script src="script.js"></script>
 </body>
