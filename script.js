@@ -352,7 +352,11 @@
   // ---------- 1. Live Digital Clock ----------
   function updateClock() {
     if (isFrozen) return;
-    const now = new Date();
+    const now = new Date(freezeStartedAt ?? Date.now());
+    watchTicksEl.querySelectorAll('line').forEach((line, i) => {
+      line.classList.toggle('elapsed', i <= now.getSeconds());
+      line.classList.toggle('current', i === now.getSeconds());
+    });
     let hours = now.getHours();
     const minutes = now.getMinutes();
     const seconds = now.getSeconds();
@@ -378,12 +382,13 @@
     frozenDurationEl.textContent = formatMMSS(elapsedSec);
   }
 
-  function toggleFreezeTime() {
+  function toggleFreezeTime(savedStart = null) {
     if (!isFrozen) {
       // Freeze the displayed clock at this exact moment
+      freezeStartedAt = savedStart ?? Date.now();
+      saveJSON('tf.freeze', freezeStartedAt);
       updateClock();
       isFrozen = true;
-      freezeStartedAt = Date.now();
       frozenDurationEl.textContent = '00:00';
 
       document.body.classList.add('is-frozen');
@@ -394,13 +399,16 @@
       statusTextEl.textContent = 'TIME FROZEN';
 
       freezeCounterInterval = window.setInterval(updateFrozenCounter, 250);
+      updateFrozenCounter();
+      if (savedStart) return;
       playFreezeSound();
-      showToast('TIME FROZEN', 'Chronos rings paused. Distractions locked out.');
+      showToast('TIME FROZEN', 'The watch is paused. Your focus timer runs independently.');
     } else {
       // Calculate frozen duration and save stats
       const elapsedSec = Math.max(0, Math.round((Date.now() - freezeStartedAt) / 1000));
       isFrozen = false;
       freezeStartedAt = null;
+      saveJSON('tf.freeze', null);
       if (freezeCounterInterval) {
         clearInterval(freezeCounterInterval);
         freezeCounterInterval = null;
@@ -436,11 +444,18 @@
     }
   }
 
-  freezeToggleBtn.addEventListener('click', toggleFreezeTime);
+  freezeToggleBtn.addEventListener('click', () => toggleFreezeTime());
 
   // ---------- 3. Focus Timer ----------
   function renderTimer() {
-    timerDisplayEl.textContent = formatMMSS(timerRemainingSec);
+    timerStateTextEl.classList.toggle("done", timerStateTextEl.textContent === "COMPLETE");
+    timerDisplayEl.textContent = pad2(Math.floor(timerRemainingSec / 60)) + ":" + pad2(timerRemainingSec % 60);
+    document.title = isTimerRunning ? timerDisplayEl.textContent + ' · Focus' : 'TimeFreeze Watch';
+    timerStartBtn.textContent = timerStateTextEl.textContent === 'PAUSED' ? 'Resume' : 'Start';
+    presetBtns.forEach(btn => {
+      btn.disabled = isTimerRunning;
+      btn.setAttribute('aria-pressed', String(btn.classList.contains('active')));
+    });
     const ratio = timerDurationSec > 0 ? timerRemainingSec / timerDurationSec : 0;
     const offset = TIMER_CIRCUMFERENCE * (1 - ratio);
     timerProgressCircle.style.strokeDasharray = String(TIMER_CIRCUMFERENCE);
@@ -455,42 +470,94 @@
     isTimerRunning = false;
   }
 
+  let deadline = 0;
+  let remainingMs = timerDurationSec * 1000;
+  const customBtn = document.getElementById('customBtn');
+  const dialog = document.getElementById('durationDialog');
+  const minutes = document.getElementById('minutes');
+
+  function saveTimer() {
+    saveJSON('tf.timer', {
+      seconds: timerDurationSec, remainingMs, deadline,
+      state: timerStateTextEl.textContent
+    });
+  }
+
+  function restoreSession() {
+    const freeze = loadJSON('tf.freeze', null);
+    if (Number.isFinite(freeze) && freeze > 0 && freeze <= Date.now()) toggleFreezeTime(freeze);
+    const saved = loadJSON('tf.timer', null);
+    if (!saved || !Number.isInteger(saved.seconds) || saved.seconds < 1 ||
+        saved.seconds > 5400 || !Number.isFinite(saved.remainingMs)) return;
+    const btn = presetBtns.find(b => Number(b.dataset.seconds) === saved.seconds) || customBtn;
+    setTimerPreset(saved.seconds, btn.dataset.label || saved.seconds / 60 + ' MIN', btn);
+    if (saved.state === 'FOCUSING' && Number.isFinite(saved.deadline)) {
+      startTimer(saved.deadline);
+    } else if (['PAUSED', 'COMPLETE'].includes(saved.state)) {
+      remainingMs = saved.remainingMs;
+      timerRemainingSec = Math.ceil(remainingMs / 1000);
+      timerStateTextEl.textContent = saved.state;
+      saveTimer();
+      renderTimer();
+    }
+  }
+
+  document.getElementById('cancelDuration').onclick = () => dialog.close();
+  document.getElementById('durationForm').onsubmit = event => {
+    event.preventDefault();
+    const value = minutes.valueAsNumber;
+    setTimerPreset(value * 60, value + ' MIN', customBtn);
+    dialog.close();
+  };
+
   function setTimerPreset(seconds, label, activeBtn) {
     stopTimerInterval();
     timerDurationSec = seconds;
     timerRemainingSec = seconds;
+    remainingMs = seconds * 1000;
+    deadline = 0;
     timerModeBadgeEl.textContent = label;
     timerStateTextEl.textContent = 'READY';
     timerStartBtn.disabled = false;
     timerPauseBtn.disabled = true;
 
     presetBtns.forEach((btn) => btn.classList.toggle('active', btn === activeBtn));
+    saveTimer();
     renderTimer();
   }
 
-  function startTimer() {
+  function startTimer(restoredDeadline) {
     if (isTimerRunning) return;
     if (timerRemainingSec <= 0) {
       timerRemainingSec = timerDurationSec;
     }
+    if (!restoredDeadline && !isMuted) getAudioContext();
+    if (remainingMs <= 0) remainingMs = timerDurationSec * 1000;
     isTimerRunning = true;
     timerStateTextEl.textContent = 'FOCUSING';
     timerStartBtn.disabled = true;
     timerPauseBtn.disabled = false;
 
-    const targetEnd = Date.now() + timerRemainingSec * 1000;
+    deadline = restoredDeadline ?? Date.now() + remainingMs;
+    saveTimer();
+    timerInterval = window.setInterval(tickTimer, 200);
+    tickTimer();
+  }
 
-    timerInterval = window.setInterval(() => {
-      const remaining = Math.max(0, Math.ceil((targetEnd - Date.now()) / 1000));
+  function tickTimer() {
+      remainingMs = Math.max(0, deadline - Date.now());
+      const remaining = Math.ceil(remainingMs / 1000);
       timerRemainingSec = remaining;
       renderTimer();
 
       if (remaining <= 0) {
         stopTimerInterval();
-        timerStateTextEl.textContent = 'COMPLETE';
+        timerStateTextEl.textContent = "COMPLETE";
         timerStartBtn.disabled = false;
         timerPauseBtn.disabled = true;
 
+        saveTimer();
+        renderTimer();
         stats.completedFocusSessions += 1;
         saveStats();
 
@@ -508,13 +575,16 @@
           'purple'
         );
       }
-    }, 200);
   }
 
   function pauseTimer() {
     if (!isTimerRunning) return;
+    tickTimer();
+    if (!isTimerRunning) return;
     stopTimerInterval();
     timerStateTextEl.textContent = 'PAUSED';
+    saveTimer();
+    renderTimer();
     timerStartBtn.disabled = false;
     timerPauseBtn.disabled = true;
   }
@@ -522,14 +592,23 @@
   function resetTimer() {
     stopTimerInterval();
     timerRemainingSec = timerDurationSec;
+    remainingMs = timerDurationSec * 1000;
+    deadline = 0;
     timerStateTextEl.textContent = 'READY';
     timerStartBtn.disabled = false;
     timerPauseBtn.disabled = true;
+    saveTimer();
     renderTimer();
   }
 
   presetBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (btn === customBtn) {
+        // The 10-second demo has no whole-minute equivalent.
+        minutes.value = timerDurationSec % 60 === 0 ? timerDurationSec / 60 : minutes.defaultValue;
+        dialog.showModal();
+        return;
+      }
       const secs = Number(btn.dataset.seconds);
       const label = btn.dataset.label || formatMMSS(secs);
       if (!Number.isFinite(secs) || secs <= 0) return;
@@ -537,7 +616,7 @@
     });
   });
 
-  timerStartBtn.addEventListener('click', startTimer);
+  timerStartBtn.addEventListener('click', () => startTimer());
   timerPauseBtn.addEventListener('click', pauseTimer);
   timerResetBtn.addEventListener('click', resetTimer);
 
@@ -546,6 +625,9 @@
     taskListEl.innerHTML = '';
 
     const completedCount = tasks.filter((t) => t.completed).length;
+    const progress = document.getElementById('taskProgress');
+    progress.max = tasks.length || 1;
+    progress.value = completedCount;
     taskCountBadgeEl.textContent = `${completedCount} / ${tasks.length} DONE`;
 
     if (tasks.length === 0) {
@@ -592,7 +674,18 @@
     });
   }
 
+  document.querySelectorAll('#suggestions button').forEach(btn => {
+    btn.onclick = () => addTask(btn.textContent);
+  });
+
+  const taskError = document.getElementById('taskError');
+  function clearError() {
+    taskError.hidden = true;
+    taskInput.removeAttribute('aria-invalid');
+  }
+  taskInput.addEventListener('input', clearError);
   function addTask(text) {
+    clearError();
     const trimmed = text.trim();
     if (!trimmed) return;
     tasks.unshift({
@@ -636,7 +729,12 @@
   taskForm.addEventListener('submit', (event) => {
     event.preventDefault();
     const value = taskInput.value;
-    if (!value.trim()) return;
+    if (!value.trim()) {
+      taskError.hidden = false;
+      taskInput.setAttribute('aria-invalid','true');
+      taskInput.focus();
+      return;
+    }
     addTask(value);
     taskInput.value = '';
     taskInput.focus();
@@ -772,7 +870,11 @@
     });
   }
 
+  const shell = document.querySelector('.app-shell');
+  historyPanelEl.inert = true;
   function openHistoryPanel() {
+    shell.inert = true;
+    historyPanelEl.inert = false;
     historyConfirmBoxEl.classList.add('hidden');
     historyPanelEl.classList.add('is-open');
     historyBackdropEl.classList.add('is-open');
@@ -784,6 +886,9 @@
   }
 
   function closeHistoryPanel() {
+    shell.inert = false;
+    historyToggleBtn.focus();
+    historyPanelEl.inert = true;
     historyConfirmBoxEl.classList.add('hidden');
     historyPanelEl.classList.remove('is-open');
     historyBackdropEl.classList.remove('is-open');
@@ -829,6 +934,7 @@
   // ---------- Initialize Application ----------
   function init() {
     buildWatchTicks();
+    restoreSession();
     updateSoundUI();
     updateClock();
     renderTimer();
@@ -839,5 +945,29 @@
     window.setInterval(updateClock, 1000);
   }
 
+  const home = document.getElementById('welcome');
+  const stage = document.querySelector('.watch-stage');
+  const watch = document.getElementById('watchAssembly');
+  const launch = document.getElementById('launch');
+  const boot = document.getElementById('boot');
+  function route() {
+    const dashboard = location.hash === '#studio';
+    if (historyPanelEl.classList.contains('is-open')) closeHistoryPanel();
+    home.hidden = dashboard;
+    shell.hidden = !dashboard;
+    launch.hidden = false;
+    boot.hidden = true;
+    (dashboard ? stage : document.getElementById('showcase')).prepend(watch);
+    window.scrollTo(0,0);
+  }
+  launch.addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    launch.hidden = true;
+    boot.hidden = false;
+    setTimeout(() => { location.hash = 'studio'; }, 450);
+  });
+  window.addEventListener('hashchange', route);
   init();
+  route();
 })();
