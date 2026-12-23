@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TimeFreeze Watch — Futuristic Focus &amp; Productivity</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Ambient Background & Freeze Overlay -->
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow-cyan" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow-purple" aria-hidden="true"></div>
+  <div class="freeze-overlay" id="freezeOverlay" aria-hidden="true"></div>
+
+  <!-- Toast Notification -->
+  <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="app-header glass-panel">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="18" cy="18" r="15" stroke="url(#logoGrad)" stroke-width="2.5" />
+            <circle cx="18" cy="18" r="10.5" stroke="rgba(0,229,255,0.45)" stroke-width="1.2" stroke-dasharray="3 3" />
+            <path d="M18 10V18L23 21" stroke="#00e5ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="18" cy="18" r="2" fill="#a855f7" />
+            <defs>
+              <linearGradient id="logoGrad" x1="3" y1="3" x2="33" y2="33" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#00e5ff" />
+                <stop offset="1" stop-color="#a855f7" />
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">TimeFreeze <span>Watch</span></span>
+          <span class="brand-tagline">Chronos Focus System v2.6</span>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="status-pill" id="systemStatusPill" role="status">
+          <span class="status-dot" id="statusDot"></span>
+          <span class="status-text" id="statusText">SYSTEM ACTIVE</span>
+        </div>
+
+        <button
+          type="button"
+          class="icon-btn sound-toggle"
+          id="soundToggleBtn"
+          aria-pressed="false"
+          aria-label="Mute sound effects"
+          title="Toggle Sound Effects"
+        >
+          <svg class="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg class="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+          <span class="sound-label" id="soundLabel">Sound On</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Dashboard -->
+    <main class="dashboard">
+      <!-- Left Panel: Focus Timer -->
+      <section class="panel glass-panel timer-panel" aria-labelledby="timerHeading">
+        <div class="panel-header">
+          <h2 id="timerHeading">Focus Timer</h2>
+          <span class="panel-badge" id="timerModeBadge">25 MIN</span>
+        </div>
+
+        <div class="timer-ring-wrap">
+          <svg class="timer-svg" viewBox="0 0 220 220" aria-hidden="true">
+            <defs>
+              <linearGradient id="timerGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#00e5ff" />
+                <stop offset="100%" stop-color="#a855f7" />
+              </linearGradient>
+            </defs>
+            <circle class="timer-track" cx="110" cy="110" r="96" />
+            <circle class="timer-progress" id="timerProgressCircle" cx="110" cy="110" r="96" />
+          </svg>
+          <div class="timer-center">
+            <div class="timer-display" id="timerDisplay">25:00</div>
+            <div class="timer-state" id="timerStateText">READY</div>
+          </div>
+        </div>
+
+        <div class="preset-group" role="group" aria-label="Timer duration presets">
+          <button type="button" class="preset-btn" data-seconds="300" data-label="5 MIN">5m</button>
+          <button type="button" class="preset-btn" data-seconds="900" data-label="15 MIN">15m</button>
+          <button type="button" class="preset-btn active" data-seconds="1500" data-label="25 MIN">25m</button>
+          <button type="button" class="preset-btn" data-seconds="2700" data-label="45 MIN">45m</button>
+          <button type="button" class="preset-btn preset-demo" data-seconds="10" data-label="DEMO 10S">10s Demo</button>
+        </div>
+
+        <div class="timer-controls">
+          <button type="button" class="btn btn-primary" id="timerStartBtn">Start</button>
+          <button type="button" class="btn btn-secondary" id="timerPauseBtn" disabled>Pause</button>
+          <button type="button" class="btn btn-ghost" id="timerResetBtn">Reset</button>
+        </div>
+      </section>
+
+      <!-- Centerpiece: Futuristic Smartwatch -->
+      <section class="watch-stage" aria-label="TimeFreeze Smartwatch">
+        <div class="watch-assembly" id="watchAssembly">
+          <!-- Watch Straps -->
+          <div class="watch-strap strap-top" aria-hidden="true"></div>
+          <div class="watch-strap strap-bottom" aria-hidden="true"></div>
+
+          <!-- Side Crown & Hardware Buttons -->
+          <div class="watch-crown" aria-hidden="true"></div>
+          <div class="watch-side-btn btn-top-right" aria-hidden="true"></div>
+          <div class="watch-side-btn btn-bottom-right" aria-hidden="true"></div>
+
+          <!-- Outer Circular Case -->
+          <div class="watch-bezel">
+            <!-- Animated Concentric Rings -->
+            <div class="ring ring-outer" aria-hidden="true"></div>
+            <div class="ring ring-mid" aria-hidden="true"></div>
+            <div class="ring ring-inner" aria-hidden="true"></div>
+            <div class="ring-pulse" aria-hidden="true"></div>
+
+            <!-- Watch Screen -->
+            <div class="watch-face" id="watchFace">
+              <!-- Clock Tick Markings generated by JS -->
+              <svg class="watch-ticks" id="watchTicks" viewBox="0 0 300 300" aria-hidden="true"></svg>
+
+              <!-- Frost Crystal Overlay inside Watch -->
+              <div class="watch-frost" aria-hidden="true"></div>
+
+              <div class="watch-readout">
+                <div class="watch-top-meta">
+                  <span class="watch-chip" id="watchModeChip">LIVE</span>
+                  <span class="watch-period" id="clockPeriod">--</span>
+                </div>
+
+                <div class="clock-time" id="clockTime" aria-live="off">--:--:--</div>
+                <div class="clock-date" id="clockDate">Loading date...</div>
+
+                <div class="frozen-banner" id="frozenBanner" role="status" aria-live="polite">
+                  <span class="frozen-title">TIME FROZEN</span>
+                  <span class="frozen-counter">Frozen for <strong id="frozenDurationDisplay">00:00</strong></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Primary Freeze / Resume Action -->
+        <div class="freeze-action-wrap">
+          <button type="button" class="freeze-btn" id="freezeToggleBtn" aria-pressed="false">
+            <span class="freeze-btn-glow" aria-hidden="true"></span>
+            <svg class="freeze-icon icon-snowflake" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="12" y1="2" x2="12" y2="22"></line>
+              <line x1="2" y1="12" x2="22" y2="12"></line>
+              <path d="M20 16l-4-4 4-4"></path>
+              <path d="M4 8l4 4-4 4"></path>
+              <path d="M16 4l-4 4-4-4"></path>
+              <path d="M8 20l4-4 4 4"></path>
+            </svg>
+            <svg class="freeze-icon icon-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="6 4 20 12 6 20 6 4"></polygon>
+            </svg>
+            <span id="freezeBtnLabel">Freeze Time</span>
+          </button>
+          <p class="freeze-hint" id="freezeHint">Pause the clock to lock in deep focus</p>
+        </div>
+      </section>
+
+      <!-- Right Panel: Task Manager -->
+      <section class="panel glass-panel tasks-panel" aria-labelledby="tasksHeading">
+        <div class="panel-header">
+          <h2 id="tasksHeading">Study Tasks</h2>
+          <span class="panel-badge" id="taskCountBadge">0 / 0 DONE</span>
+        </div>
+
+        <form class="task-form" id="taskForm" autocomplete="off">
+          <label for="taskInput" class="sr-only">New study task</label>
+          <input
+            type="text"
+            id="taskInput"
+            class="task-input"
+            placeholder="Add a study task..."
+            maxlength="80"
+            required
+          />
+          <button type="submit" class="btn btn-primary task-add-btn">Add</button>
+        </form>
+
+        <ul class="task-list" id="taskList" aria-label="Study task list">
+          <!-- Tasks rendered by JS -->
+        </ul>
+
+        <div class="task-empty" id="taskEmptyState">
+          <p>No study tasks yet.</p>
+          <span>Add your first mission above to get started.</span>
+        </div>
+      </section>
+
+      <!-- Bottom Full-Width: Productivity Statistics -->
+      <section class="panel glass-panel stats-panel" aria-labelledby="statsHeading">
+        <div class="panel-header stats-header">
+          <h2 id="statsHeading">Productivity Statistics</h2>
+          <span class="panel-sub">Saved automatically in local storage</span>
+        </div>
+
+        <div class="stats-grid">
+          <article class="stat-card">
+            <div class="stat-icon stat-icon-cyan" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="2" x2="12" y2="22"></line>
+                <line x1="2" y1="12" x2="22" y2="12"></line>
+                <path d="M16 4l-4 4-4-4"></path>
+                <path d="M8 20l4-4 4 4"></path>
+              </svg>
+            </div>
+            <div class="stat-body">
+              <span class="stat-label">Freeze Sessions</span>
+              <span class="stat-value" id="statFreezeSessions">0</span>
+            </div>
+          </article>
+
+          <article class="stat-card">
+            <div class="stat-icon stat-icon-ice" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"></circle>
+                <polyline points="12 7 12 12 15 15"></polyline>
+              </svg>
+            </div>
+            <div class="stat-body">
+              <span class="stat-label">Total Frozen Time</span>
+              <span class="stat-value" id="statTotalFrozenTime">0s</span>
+            </div>
+          </article>
+
+          <article class="stat-card">
+            <div class="stat-icon stat-icon-purple" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="13" r="8"></circle>
+                <path d="M12 9v4l2.5 2.5"></path>
+                <path d="M9 2h6"></path>
+              </svg>
+            </div>
+            <div class="stat-body">
+              <span class="stat-label">Focus Sessions Done</span>
+              <span class="stat-value" id="statFocusSessions">0</span>
+            </div>
+          </article>
+
+          <article class="stat-card">
+            <div class="stat-icon stat-icon-emerald" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 11l3 3L22 4"></path>
+                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+              </svg>
+            </div>
+            <div class="stat-body">
+              <span class="stat-label">Completed Tasks</span>
+              <span class="stat-value" id="statCompletedTasks">0</span>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <p>Invented by <span>Praneel</span></p>
+    </footer>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
